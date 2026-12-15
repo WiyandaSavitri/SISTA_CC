@@ -455,10 +455,6 @@ Berikut beberapa tabel utama yang digunakan:
 
 https://github.com/WiyandaSavitri/SISTA_CC
 
-**Repository proyek PWL sebelumnya:**
-
-https://github.com/KadekAyu/UAS_PWL_SistemPengajuanJudulSkripsi
-
 **Akses aplikasi melalui Docker lokal:**
 
 http://localhost:8000
