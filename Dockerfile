@@ -45,7 +45,8 @@ COPY --from=vendor /app/vendor ./vendor
 
 COPY --from=frontend /app/public/build ./public/build
 
-RUN php artisan package:discover --ansi \
+RUN rm -f bootstrap/cache/packages.php bootstrap/cache/services.php \
+    && php artisan package:discover --ansi \
     && chmod -R 775 storage bootstrap/cache
 
 EXPOSE 8000

@@ -1,92 +1,321 @@
 # SISTA
 ## Sistem Informasi Pengajuan Judul Skripsi
 
-SISTA (Sistem Informasi Pengajuan Judul Skripsi) merupakan aplikasi berbasis web yang dikembangkan untuk mempermudah proses pengajuan, pemeriksaan, dan pengesahan judul skripsi mahasiswa.
+SISTA (Sistem Informasi Pengajuan Judul Skripsi) merupakan aplikasi berbasis web yang dikembangkan untuk mempermudah proses pengajuan, pemeriksaan, revisi, dan pengesahan judul skripsi mahasiswa.
 
-Aplikasi ini mengintegrasikan tiga jenis pengguna, yaitu Mahasiswa, Dosen Pembimbing, dan Ketua Program Studi (Kaprodi). Setiap pengguna memiliki hak akses dan fitur sesuai dengan perannya masing-masing.
+Aplikasi ini memiliki tiga jenis pengguna, yaitu Mahasiswa, Dosen Pembimbing (Dospem), dan Ketua Program Studi (Kaprodi). Setiap pengguna memiliki hak akses dan fitur sesuai dengan perannya masing-masing.
 
----
+Repository ini dikembangkan sebagai proyek Ujian Akhir Praktikum (UAP) Cloud Computing dengan menerapkan Docker dan Docker Compose untuk mengemas dan menjalankan aplikasi beserta database PostgreSQL.
 
 ## Teknologi yang Digunakan
 
-- Laravel 12
-- PHP
-- PostgreSQL
+- Laravel 12 dan PHP 8.3
+- Composer 2
+- PostgreSQL 16
 - Blade Template
-- Tailwind CSS
+- Tailwind CSS 4
 - JavaScript
-- Vite
+- Node.js 22
+- Vite 6
+- Docker dan Docker Compose
 
 ---
 
-# 1. Instalasi dan Menjalankan Aplikasi Secara Lokal
+# 1. Menjalankan Aplikasi Menggunakan Docker
 
-Bagian ini ditujukan bagi pengembang yang ingin menjalankan aplikasi SISTA pada komputer masing-masing.
+Docker Compose digunakan untuk menjalankan aplikasi Laravel dan database PostgreSQL melalui dua container yang saling terhubung. Dengan cara ini, pengguna tidak perlu memasang PHP, Composer, Node.js, dan PostgreSQL secara terpisah untuk menjalankan aplikasi.
 
-### A. Persyaratan
+## A. Persyaratan
 
-Pastikan perangkat telah memiliki:
-- PHP sesuai persyaratan proyek.
+Sebelum menjalankan aplikasi, pastikan perangkat telah memiliki:
+
+- Docker Desktop atau Docker Engine.
+- Docker Compose v2.
+- Git.
+- Koneksi internet untuk proses build pertama.
+
+Pastikan Docker sudah berjalan, kemudian periksa melalui terminal:
+
+```bash
+docker --version
+docker compose version
+```
+
+## B. Clone Repository
+
+Clone repository GitHub menggunakan perintah berikut:
+
+```bash
+git clone https://github.com/WiyandaSavitri/SISTA_CC.git
+```
+
+Masuk ke direktori proyek:
+
+```bash
+cd SISTA_CC
+```
+
+Seluruh perintah Docker Compose selanjutnya dijalankan dari direktori utama proyek.
+
+## C. Konfigurasi Environment
+
+Buat file `.env` berdasarkan `.env.example`.
+
+Untuk Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Untuk Linux atau macOS:
+
+```bash
+cp .env.example .env
+```
+
+File `.env` digunakan untuk menyimpan konfigurasi aplikasi, termasuk Application Key.
+
+Buat Application Key menggunakan perintah berikut:
+
+```bash
+docker compose run --rm --no-deps app php artisan key:generate --show
+```
+
+Salin hasil Application Key yang ditampilkan, kemudian masukkan ke variabel `APP_KEY` pada file `.env`.
+
+Contoh:
+
+```env
+APP_KEY=base64:isi_application_key
+```
+
+Jangan membagikan atau mengunggah file `.env` ke repository GitHub karena berisi konfigurasi dan informasi sensitif.
+
+**Catatan:** File `.env` tidak dimasukkan ke dalam Docker image karena telah dikecualikan melalui `.dockerignore`. Namun, Docker Compose tetap dapat membaca file tersebut untuk mengisi variabel environment yang digunakan pada `compose.yaml`.
+
+## D. Konfigurasi Docker
+
+Proyek ini menggunakan tiga file utama untuk proses Dockerization:
+
+| File | Fungsi |
+|---|---|
+| `Dockerfile` | Menentukan proses pembuatan Docker image aplikasi. |
+| `compose.yaml` | Mengatur container aplikasi dan database PostgreSQL. |
+| `.dockerignore` | Mengecualikan file dan direktori yang tidak diperlukan selama proses build. |
+
+### Struktur Dockerfile
+
+Dockerfile menggunakan pendekatan *multi-stage build* dengan tiga tahap:
+
+1. **Tahap Composer (`composer:2`)**
+
+   Menginstal dependency Laravel yang dibutuhkan aplikasi tanpa menyertakan dependency pengembangan.
+
+2. **Tahap Frontend (`node:22-alpine`)**
+
+   Menginstal dependency frontend menggunakan `npm ci` dan membangun aset aplikasi menggunakan `npm run build`.
+
+3. **Tahap Runtime (`php:8.3-cli`)**
+
+   Menyiapkan PHP beserta ekstensi yang dibutuhkan, termasuk ekstensi PostgreSQL, menyalin source code dan hasil build frontend, kemudian menjalankan server Laravel pada port 8000.
+
+### Konfigurasi Docker Compose
+
+Docker Compose mengatur dua service utama:
+
+| Service | Container | Image | Port Host | Port Container |
+|---|---|---|---|---|
+| `app` | `sista_app` | Image hasil build Dockerfile | 8000 | 8000 |
+| `db` | `sista_db` | `postgres:16-alpine` | 5433 | 5432 |
+
+Koneksi database menggunakan konfigurasi berikut:
+
+| Variabel | Nilai |
+|---|---|
+| `DB_CONNECTION` | `pgsql` |
+| `DB_HOST` | `db` |
+| `DB_PORT` | `5432` |
+| `DB_DATABASE` | `db_pengajuan_judul_skripsi` |
+| `DB_USERNAME` | `postgres` |
+| `DB_PASSWORD` | `postgres` |
+
+Container aplikasi menggunakan `DB_HOST=db` karena database diakses melalui jaringan internal Docker Compose.
+
+Service aplikasi menggunakan `depends_on` dengan kondisi `service_healthy`, sehingga aplikasi menunggu database dinyatakan sehat sebelum dijalankan.
+
+Database menggunakan volume `sista_data` agar data tetap tersimpan meskipun container dihentikan atau dihapus menggunakan `docker compose down`.
+
+## E. Validasi Konfigurasi dan Build Docker Image
+
+Sebelum membangun image, periksa konfigurasi Docker Compose:
+
+```bash
+docker compose config --quiet
+```
+
+Jika tidak terdapat error, lanjutkan dengan membangun Docker image:
+
+```bash
+docker compose build
+```
+
+Proses ini menjalankan tahapan build pada Dockerfile, mulai dari instalasi dependency hingga pembuatan image aplikasi.
+
+## F. Menjalankan Container
+
+Jalankan seluruh service menggunakan:
+
+```bash
+docker compose up -d
+```
+
+Perintah tersebut membuat dan menjalankan container di background.
+
+Periksa status container:
+
+```bash
+docker compose ps
+```
+
+Pastikan container `sista_app` berstatus `Up` dan container `sista_db` berstatus `Up (healthy)`.
+
+Setelah mengisi `APP_KEY` pada file `.env`, buat ulang container aplikasi agar mendapatkan nilai environment terbaru:
+
+```bash
+docker compose up -d --force-recreate app
+```
+
+## G. Migrasi Database
+
+Setelah container berjalan, lakukan migrasi untuk membuat tabel-tabel yang dibutuhkan aplikasi:
+
+```bash
+docker compose exec app php artisan migrate --force
+```
+
+Untuk memasukkan data awal akun pengujian, jalankan:
+
+```bash
+docker compose exec app php artisan db:seed --force
+```
+
+Seeder digunakan untuk membuat data awal, termasuk akun mahasiswa pengujian, dosen pembimbing, dan kaprodi.
+
+## H. Storage Link
+
+Jalankan perintah berikut untuk membuat symbolic link penyimpanan file Laravel:
+
+```bash
+docker compose exec app php artisan storage:link
+```
+
+Perintah ini menghubungkan direktori `public/storage` dengan `storage/app/public` sehingga file yang disimpan pada disk publik dapat diakses melalui aplikasi.
+
+## I. Mengakses Aplikasi
+
+Setelah seluruh proses selesai, buka browser dan akses:
+
+**http://localhost:8000**
+
+Aplikasi SISTA dapat digunakan melalui browser selama container aplikasi dan database berjalan.
+
+## J. Akun Pengujian
+
+Akun berikut disediakan melalui seeder pada proyek:
+
+| Role | Email | Password |
+|---|---|---|
+| Mahasiswa | `test@example.com` | `password` |
+| Dosen Pembimbing 1 | `dospem@sista.com` | `dospem12345` |
+| Dosen Pembimbing 2 | `dospem2@sista.com` | `dospem12345` |
+| Kaprodi | `kaprodi@sista.com` | `kaprodi12345` |
+
+Akun tersebut digunakan untuk kebutuhan demonstrasi dan pengujian aplikasi secara lokal.
+
+Mahasiswa juga dapat membuat akun melalui halaman registrasi.
+
+## K. Mengelola Container
+
+Beberapa perintah Docker Compose yang dapat digunakan:
+
+| Kebutuhan | Perintah |
+|---|---|
+| Melihat status container | `docker compose ps` |
+| Melihat log aplikasi | `docker compose logs app` |
+| Melihat log database | `docker compose logs db` |
+| Memeriksa status migration | `docker compose exec app php artisan migrate:status` |
+| Menghentikan container | `docker compose stop` |
+| Menjalankan kembali container | `docker compose start` |
+| Build ulang dan menjalankan container | `docker compose up -d --build` |
+| Menghentikan dan menghapus container | `docker compose down` |
+
+**Catatan penyimpanan data:**
+
+Volume `sista_data` mempertahankan data PostgreSQL ketika container dihapus menggunakan `docker compose down`.
+
+Namun, konfigurasi saat ini belum menggunakan volume khusus untuk file `.env` dan file proposal pada container aplikasi. Oleh karena itu, apabila container aplikasi dibuat ulang, konfigurasi environment dan storage link perlu diperiksa kembali. File proposal yang sebelumnya diunggah juga berpotensi hilang.
+
+Hindari menggunakan:
+
+```bash
+docker compose down -v
+```
+
+apabila data database masih diperlukan karena opsi `-v` akan menghapus volume database.
+
+---
+
+# 2. Menjalankan Aplikasi Secara Lokal (Tanpa Docker)
+
+Selain menggunakan Docker, aplikasi SISTA juga dapat dijalankan secara lokal untuk kebutuhan pengembangan.
+
+## A. Persyaratan
+
+- PHP 8.2 atau lebih baru.
 - Composer.
 - Node.js dan NPM.
 - PostgreSQL.
 - Git.
-- Visual Studio Code (opsional).
-- Laragon (opsional).
+- Visual Studio Code atau Laragon (opsional).
 
-### B. Clone Repository
+Pastikan ekstensi PHP `pdo_pgsql` telah aktif.
 
-Buka terminal atau Command Prompt, kemudian jalankan:
-
-```bash
-git clone https://github.com/KadekAyu/UAS_PWL_SistemPengajuanJudulSkripsi.git
-```
-
-Masuk ke folder proyek:
+## B. Clone Repository dan Instalasi Dependency
 
 ```bash
-cd UAS_PWL_SistemPengajuanJudulSkripsi
-```
-
-### C. Install Dependency
-
-Install dependency Laravel:
-
-```bash
+git clone https://github.com/WiyandaSavitri/SISTA_CC.git
+cd SISTA_CC
 composer install
+npm ci
 ```
 
-Install dependency frontend:
+## C. Konfigurasi Environment
+
+Buat file `.env` dari `.env.example`.
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Linux atau macOS:
 
 ```bash
-npm install
+cp .env.example .env
 ```
 
-### D. Konfigurasi Environment
-
-Salin file `.env.example` menjadi `.env`.
-
-Untuk Windows:
-
-```bash
-copy .env.example .env
-```
-
-Kemudian buat application key:
+Buat Application Key:
 
 ```bash
 php artisan key:generate
 ```
 
-### E. Konfigurasi Database
+## D. Konfigurasi Database
 
-Buat database baru melalui PostgreSQL dengan nama:
+Buat database PostgreSQL dengan nama `db_pengajuan_judul_skripsi`.
 
-```text
-db_pengajuan_judul_skripsi
-```
-
-Buka file `.env`, kemudian sesuaikan konfigurasi database:
+Sesuaikan konfigurasi database pada file `.env`:
 
 ```env
 APP_NAME=SISTA
@@ -102,39 +331,27 @@ DB_USERNAME=postgres
 DB_PASSWORD=
 ```
 
-Sesuaikan username dan password dengan konfigurasi PostgreSQL masing-masing.
+Sesuaikan username, password, dan port dengan konfigurasi PostgreSQL lokal.
 
-### F. Migrasi Database
+## E. Migrasi, Seeder, dan Storage Link
 
-Jalankan perintah berikut untuk membuat tabel-tabel yang dibutuhkan aplikasi:
+Jalankan perintah berikut:
 
 ```bash
 php artisan migrate
-```
-
-Jika tersedia seeder untuk data awal, jalankan:
-
-```bash
 php artisan db:seed
-```
-
-### G. Storage Link
-
-Jalankan perintah:
-
-```bash
 php artisan storage:link
 ```
 
-### H. Menjalankan Aplikasi
+## F. Menjalankan Aplikasi
 
-Jalankan server Laravel:
+Jalankan server Laravel pada terminal pertama:
 
 ```bash
 php artisan serve
 ```
 
-Kemudian buka terminal baru dan jalankan Vite:
+Jalankan Vite pada terminal kedua:
 
 ```bash
 npm run dev
@@ -142,141 +359,102 @@ npm run dev
 
 Buka browser dan akses:
 
-```text
-http://127.0.0.1:8000
-```
+**http://127.0.0.1:8000**
 
-Aplikasi SISTA sudah dapat dijalankan secara lokal.
-
----
-
-# 2. Mengakses Aplikasi Melalui Hosting
-
-Selain dijalankan secara lokal, aplikasi SISTA juga telah di-deploy sehingga dapat digunakan secara online melalui layanan hosting Railway.
-
-### A. Tautan Hosting
-
-**Link Aplikasi SISTA:**
-
-https://sista-pwl.up.railway.app/
-
-### B. Cara Mengakses
-
-1. Pastikan perangkat terhubung dengan internet.
-2. Buka browser seperti Google Chrome.
-3. Masukkan alamat https://sista-pwl.up.railway.app/.
-4. Halaman aplikasi SISTA akan ditampilkan.
-5. Login menggunakan akun yang telah terdaftar.
-6. Gunakan aplikasi sesuai dengan hak akses masing-masing pengguna.
-
-### C. Konfigurasi Database Hosting
-
-Pada lingkungan hosting, aplikasi menggunakan database PostgreSQL yang dikonfigurasikan melalui environment variables pada Railway.
-
-Konfigurasi database hosting berbeda dengan konfigurasi database lokal. Pengguna tidak perlu membuat database PostgreSQL sendiri untuk mengakses aplikasi yang sudah online.
+Jika port 8000 sedang digunakan oleh container Docker, hentikan container terlebih dahulu.
 
 ---
 
 # 3. Database
 
-SISTA menggunakan PostgreSQL sebagai sistem manajemen basis data untuk menyimpan dan mengelola informasi aplikasi.
+SISTA menggunakan PostgreSQL sebagai sistem manajemen basis data. Struktur tabel dikelola menggunakan Laravel Migration.
 
-Database digunakan untuk menyimpan:
-- Data pengguna dan hak akses.
-- Data mahasiswa.
-- Data dosen pembimbing.
-- Data pengajuan judul skripsi.
-- Data review dan catatan revisi.
-- Data pengesahan dan nomor SK.
+Berikut beberapa tabel utama yang digunakan:
 
-Pengelolaan struktur tabel database dilakukan menggunakan Laravel Migration.
+| Tabel | Fungsi |
+|---|---|
+| `users` | Menyimpan data pengguna dan role mahasiswa, dosen pembimbing, serta kaprodi. |
+| `pengajuan_judul` | Menyimpan data judul, abstrak, proposal, dosen pembimbing, dan status pengajuan. |
+| `catatan_revisi` | Menyimpan catatan dan keputusan review dosen pada setiap putaran review. |
+| `surat_pengesahan` | Menyimpan data pengesahan, nomor SK, dan tanggal persetujuan. |
 
 ---
 
-# 4. Alur dan Fitur Aplikasi
+# 4. Fitur Aplikasi
 
-SISTA memiliki tiga jenis pengguna dengan fitur yang berbeda.
+## A. Mahasiswa
 
-### A. Mahasiswa
-
-Mahasiswa dapat:
-- Login ke aplikasi.
+- Melakukan registrasi dan login.
 - Melihat dashboard mahasiswa.
-- Mengajukan judul skripsi.
-- Mengisi judul dan abstrak skripsi.
-- Memilih dosen pilihan.
+- Mengajukan judul dan abstrak skripsi.
+- Memilih satu dosen yang diusulkan.
 - Mengunggah proposal dalam format PDF.
-- Melihat status dan riwayat pengajuan.
+- Melihat status, detail, dan riwayat pengajuan.
 - Melihat catatan revisi atau penolakan.
 - Memperbaiki pengajuan yang mendapatkan revisi.
-- Melihat informasi pengesahan judul skripsi.
+- Mengakses surat pengesahan setelah memperoleh ACC Final.
+- Mengelola profil.
 
-### B. Dosen Pembimbing
+## B. Dosen Pembimbing
 
-Dosen pembimbing dapat:
-- Login ke aplikasi.
-- Melihat dashboard dosen pembimbing.
-- Melihat daftar pengajuan mahasiswa yang menjadi tanggung jawabnya.
+- Login dan melihat dashboard.
+- Melihat pengajuan mahasiswa yang ditugaskan kepadanya.
 - Memeriksa detail pengajuan dan proposal.
-- Memberikan persetujuan (ACC).
-- Memberikan revisi disertai catatan perbaikan.
-- Menolak pengajuan disertai catatan.
-- Melihat riwayat review.
+- Memberikan keputusan ACC, revisi, atau ditolak.
+- Memberikan catatan untuk revisi atau penolakan.
+- Melihat riwayat review dan daftar mahasiswa bimbingan.
 
-### C. Kaprodi
+## C. Kaprodi
 
-Kaprodi dapat:
-- Login ke aplikasi.
-- Melihat dashboard Kaprodi.
-- Melihat daftar pengajuan judul skripsi mahasiswa.
-- Menentukan dua dosen pembimbing.
-- Memantau proses review kedua dosen pembimbing.
-- Melihat status pengajuan melalui fitur monitoring.
-- Melakukan pengesahan akhir.
-- Mengelola informasi pengesahan dan nomor SK.
+- Login dan melihat dashboard.
+- Melihat daftar dan detail pengajuan mahasiswa.
+- Menentukan dua dosen pembimbing yang berbeda.
+- Memantau status pengajuan.
+- Melakukan pengesahan setelah kedua dosen memberikan ACC.
+- Menerbitkan nomor SK melalui proses pengesahan.
 
 ---
 
 # 5. Alur Proses Pengajuan Judul Skripsi
 
-Berikut tahapan proses pengajuan judul skripsi pada aplikasi SISTA:
-
-1. Mahasiswa login dan mengisi formulir pengajuan judul skripsi.
-2. Mahasiswa mengunggah proposal skripsi.
+1. Mahasiswa login dan mengisi formulir pengajuan judul, abstrak, serta satu dosen usulan.
+2. Mahasiswa mengunggah proposal PDF dan mengirim pengajuan.
 3. Kaprodi menentukan dua dosen pembimbing.
-4. Kedua dosen pembimbing melakukan pemeriksaan terhadap pengajuan.
-5. Dosen pembimbing memberikan keputusan berupa ACC, revisi, atau ditolak.
-6. Jika mendapatkan revisi, mahasiswa memperbaiki pengajuan sesuai catatan dosen.
-7. Setelah kedua dosen pembimbing menyetujui pengajuan, status berubah menjadi ACC Dosen.
-8. Kaprodi melakukan pengesahan akhir.
-9. Setelah pengesahan selesai dan nomor SK tersedia, status berubah menjadi ACC Final.
+4. Kedua dosen pembimbing melakukan review terhadap pengajuan.
+5. Dosen memberikan keputusan berupa ACC, revisi, atau ditolak.
+6. Jika pengajuan memerlukan revisi, mahasiswa memperbaiki dan mengirimkannya kembali untuk putaran review berikutnya.
+7. Setelah kedua dosen memberikan ACC pada putaran review yang sama, status berubah menjadi **Menunggu Persetujuan Kaprodi**.
+8. Kaprodi melakukan pengesahan akhir dan sistem menghasilkan nomor SK.
+9. Status berubah menjadi **ACC Final** dan mahasiswa dapat mengakses surat pengesahan.
 
-### Status Pengajuan
+## Status Pengajuan
 
 | Status | Keterangan |
 |---|---|
-| Menunggu Penunjukan | Menunggu penentuan dosen pembimbing oleh Kaprodi. |
+| Menunggu Penunjukan (`menunggu`) | Menunggu penentuan dosen pembimbing oleh Kaprodi. |
 | Menunggu Review Dospem | Menunggu pemeriksaan dosen pembimbing. |
-| ACC Dospem | Salah satu dosen pembimbing telah menyetujui. |
-| ACC Dosen | Kedua dosen pembimbing telah menyetujui. |
-| Revisi | Pengajuan memerlukan perbaikan. |
-| Ditolak | Pengajuan tidak disetujui. |
-| ACC Final | Judul telah disahkan dan nomor SK tersedia. |
+| ACC Dospem | Salah satu dosen pembimbing telah menyetujui pengajuan. |
+| Menunggu Persetujuan Kaprodi | Kedua dosen pembimbing telah memberikan ACC pada putaran review terbaru. |
+| Revisi (`revisi`) | Pengajuan memerlukan perbaikan. |
+| Ditolak (`ditolak`) | Pengajuan tidak disetujui. |
+| ACC Final | Pengajuan telah disahkan dan nomor SK tersedia. |
 
 ---
 
-## Pengembang
+# 6. Informasi Repository
 
-**SISTA – Sistem Informasi Pengajuan Judul Skripsi**
+**Nama Aplikasi:** SISTA – Sistem Informasi Pengajuan Judul Skripsi
 
-Program Studi Ilmu Komputer  
-Fakultas Matematika dan Ilmu Pengetahuan Alam  
-Universitas Lampung
+**Program Studi:** Ilmu Komputer
 
-Repository GitHub:
+**Fakultas:** Matematika dan Ilmu Pengetahuan Alam
 
-https://github.com/KadekAyu/UAS_PWL_SistemPengajuanJudulSkripsi
+**Universitas:** Universitas Lampung
 
-Akses Aplikasi:
+**Repository UAP Cloud Computing:**
 
-https://sista-pwl.up.railway.app/
+https://github.com/WiyandaSavitri/SISTA_CC
+
+**Akses aplikasi melalui Docker lokal:**
+
+http://localhost:8000

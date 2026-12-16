@@ -10,7 +10,7 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_KEY: base64:knFETIulFZBk9/zeELZb8WxLGff69JTBq9oG40Ia3c4=
+      APP_KEY: ${APP_KEY}
       APP_URL: http://localhost:8000
       SESSION_DRIVER: file
       DB_CONNECTION: pgsql
